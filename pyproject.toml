@@ -1,0 +1,21 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "wt-cdk-mcp"
+version = "0.1.0"
+description = "MCP server and Claude skill for creating and validating War Thunder CDK mission files"
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.10"
+dependencies = ["mcp>=1.2,<2"]
+
+[project.optional-dependencies]
+dev = ["pytest"]
+
+[project.scripts]
+wt-cdk-mcp = "wt_cdk_mcp.server:main"
+
+[tool.setuptools]
+packages = ["wt_cdk_mcp"]

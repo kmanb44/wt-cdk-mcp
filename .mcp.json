@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "war-thunder-cdk": {
+      "command": "python",
+      "args": ["-m", "wt_cdk_mcp.server"]
+    }
+  }
+}
