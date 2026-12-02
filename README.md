@@ -10,6 +10,11 @@ Ask Claude for "a Bulge mission where I fly a P-39 through three waypoints, then
 - War Thunder + the **WarThunderCDK** installed inside the game folder (default `C:\Program Files (x86)\Steam\steamapps\common\War Thunder`)
 - Python 3.10+
 
+## Quick install (let your agent do it)
+Paste this into your coding agent (Claude Code etc.):
+
+> Install the War Thunder CDK MCP server and skill from https://github.com/kmanb44/wt-cdk-mcp: clone the repo, run `pip install -e .` in it, register the MCP server `war-thunder-cdk` (command `python`, args `-m wt_cdk_mcp.server`, env `WT_DIR` = my War Thunder install folder) in my MCP config, and copy `.claude/skills/war-thunder-cdk` into my skills folder. Then tell me to restart the client and check that the `wt_*` tools appear.
+
 ## Setup
 ```powershell
 pip install -e .
@@ -31,6 +36,8 @@ and copy `.claude/skills/war-thunder-cdk` into your skills folder.
 | `wt_list_missions`, `wt_list_levels` | Find missions and maps |
 | `wt_summarize_mission`, `wt_read_block` | Read a mission |
 | `wt_new_mission`, `wt_add_unit`, `wt_add_area`, `wt_add_trigger`, `wt_add_objective` | Build a mission |
+| `wt_add_squad`, `wt_add_player_wings`, `wt_configure_multiplayer` | Spawn groups, player slots, PvP settings |
+| `wt_build_custom_battle` | One-call 24/7 PvP mission with a no-weapons chill zone, infinite ammo and objectives |
 | `wt_set_value`, `wt_add_block`, `wt_remove` | Generic edits |
 | `wt_validate_mission` | Check settings, player, trigger types/params/enums, target names |
 
