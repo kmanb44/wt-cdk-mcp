@@ -16,7 +16,7 @@ pip install -e .
 ```
 Open this folder in Claude Code; `.mcp.json` registers the server automatically. If your game is elsewhere, set `WT_DIR`:
 ```powershell
-$env:WT_DIR = "D:\Games\War Thunder"
+$env:WT_DIR = "C:\Program Files (x86)\Steam\steamapps\common\War Thunder"
 ```
 To use it from another project or Claude Desktop, add to your MCP config:
 ```json
