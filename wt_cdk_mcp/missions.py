@@ -53,17 +53,36 @@ def build_element(kind: str, type_name: str, params: dict[str, Any] | None) -> t
     controls = schemes.get_scheme(kind, type_name)
     if controls is None:
         raise MissionError(f"unknown {kind[:-1]} '{type_name}' (see wt_list_catalog)")
-    return type_name, _build_controls(controls, dict(params or {}), f"{kind[:-1]} {type_name}")
+    body = _build_controls(controls, dict(params or {}), f"{kind[:-1]} {type_name}")
+    if type_name == "missionMarkAsRespawnPoint":
+        have = {e[1] for e in body}
+        # team=Both is used by ExploreCargoPort (a real working server mission), but my own Both point once gave
+        # "No respawn base to start" (cause unknown: maybe off-map zone). A/B points per team are the proven-safe choice.
+        for n, t, v in RESPAWN_FLAGS:
+            if n not in have:
+                body.insert(1, ("v", n, t, v))
+        if not any(e[1] == "team" for e in body):
+            raise MissionError("missionMarkAsRespawnPoint: team is required ('A', 'B' or 'Both')")
+    return type_name, body
 
 
 def _build_controls(controls: list[dict], params: dict[str, Any], ctx: str) -> blk.Block:
     out: blk.Block = []
-    known = {c["name"] for c in controls}
+    # `set` controls are only editor UI groups: the game files store their children FLAT (e.g. unitSetProperties writes
+    # `cannotShoot:b=yes` / `isImmortal:b=yes` directly in the action). Children can be passed flat or inside a dict named after the set.
+    set_children = {ch["name"] for c in controls if c["type"] == "set" for ch in c.get("controls", [])}
+    known = {c["name"] for c in controls} | set_children
     extra = set(params) - known
     if extra:
         raise MissionError(f"{ctx}: unknown parameter(s) {sorted(extra)}; valid: {sorted(known)}")
     for c in controls:
         name, ctype = c["name"], c["type"]
+        if ctype == "set":
+            sub = dict(params[name]) if isinstance(params.get(name), dict) else {}
+            sub.update({ch["name"]: params[ch["name"]] for ch in c.get("controls", []) if ch["name"] in params})
+            if sub:
+                out.extend(_build_flat(c.get("controls", []), sub, f"{ctx}.{name}"))
+            continue
         if name in params:
             val = params[name]
         elif "def" in c and not c.get("extensible"):
@@ -79,6 +98,22 @@ def _build_controls(controls: list[dict], params: dict[str, Any], ctx: str) -> b
                 raise MissionError(f"{ctx}.{name}: '{v}' not in {c['options']}")
             bt = schemes.blk_type_for(ctype)
             out.append(("v", name, bt, blk.to_raw(bt, v)))
+    return out
+
+
+def _build_flat(controls: list[dict], params: dict[str, Any], ctx: str) -> blk.Block:
+    """Emit only the explicitly given children of a `set` group, flat (no defaults filled in)."""
+    out: blk.Block = []
+    seen: set[str] = set()
+    for c in controls:
+        n = c["name"]
+        if n not in params or n in seen:
+            continue
+        seen.add(n)
+        if "options" in c and str(params[n]) not in c["options"]:
+            raise MissionError(f"{ctx}.{n}: '{params[n]}' not in {c['options']}")
+        bt = schemes.blk_type_for(c["type"])
+        out.append(("v", n, bt, blk.to_raw(bt, params[n])))
     return out
 
 
@@ -133,6 +168,113 @@ def make_area(kind: str, x: float, y: float, z: float, radius: float = 100, heig
     return [("v", "type", "t", f'"{kind}"'), ("v", "tm", "m", make_tm(x, y, z, heading_deg, sc)), ("b", "props", [])]
 
 
+LOC_HEADER = "<ID|readonly|noverify>;<English>;<Russian>;<Comments>"
+
+
+def write_loc(mission_path: Path, key: str, text: str, tree: blk.Block | None = None, overwrite: bool = False) -> str:
+    """Write a localisation line to `usr_<mission file stem>.csv` next to the mission (the file name and header the game's
+    sample missions use; a plain `<mission>.csv` is NOT picked up, which shows raw ids / blank text in game).
+    Also makes sure the mission title keys `missions/<name>`, `/objective` exist. Returns the csv file name."""
+    csv = mission_path.with_name("usr_" + mission_path.stem + ".csv")
+    lines = csv.read_text(encoding="utf-8-sig").splitlines() if csv.is_file() else [LOC_HEADER]
+    have = {ln.split(";", 1)[0].strip('"') for ln in lines}
+
+    def add(k: str, v: str) -> None:
+        if k not in have:
+            lines.append(f'"{k}";"{v}";"{v}";')
+            have.add(k)
+    mname = None
+    if tree is not None:
+        mname = blk.get(blk.find_block(tree, "mission_settings.mission") or [], "name")
+    if mname:
+        add(f"missions/{mname}", mname)
+        add(f"missions/{mname}/objective", mname)
+    if overwrite:
+        lines = [ln for ln in lines if ln.split(";", 1)[0].strip('"') != key]
+        have.discard(key)
+    add(key, text)
+    csv.write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
+    return csv.name
+
+
+# fields the editor always writes for a respawn point (see PVP_TankPolygon_v1.blk); omitting them is not what the game was tested with
+RESPAWN_FLAGS = [("spawnEffect", "b", "no"), ("isStrictSpawn", "b", "no"), ("isAirfield", "b", "no"), ("isUnit", "b", "no"),
+                 ("useExisting", "b", "no"), ("removeAreas", "b", "no"), ("canSpawnOnNeutral", "b", "no"), ("offset", "p3", "0, 0, 0")]
+
+
+def make_squad(name: str, members: list[str], x: float, y: float, z: float) -> blk.Block:
+    """Body of an `area_squad` / `squad` unit: a named group whose props repeat `squad_members:t=...`.
+    Respawn points target an area_squad of spawn zones (missionMarkAsRespawnPoint target=<squad>)."""
+    return [("v", "name", "t", blk.to_raw("t", name)),
+            ("v", "tm", "m", make_tm(x, y, z)),
+            ("b", "props", [("v", "squad_members", "t", blk.to_raw("t", m)) for m in members])]
+
+
+def add_player_wings(tree: blk.Block, per_type: int = 16, x: float = 0, y: float = 800, z: float = 0,
+                     squad_name: str = "PlayerSquad", plane_class: str = "a-20g") -> list[str]:
+    """Create the per-team player wing slots the way ExploreCargoPort does: tank wings (tankModels/aaa_dummy) and plane wings
+    (armada) for team A (atank_NN/aplane_NN, army 2) and team B (btank_NN/bplane_NN, army 1), list them in
+    mission_settings.player / player_teamB, and group ALL of them in one squad (default `PlayerSquad`) so triggers can use
+    `object=PlayerSquad` + `useForTriggerFiltered` to act on whichever players satisfy a condition (in an area, etc.)."""
+    units = _section(tree, "units", create=True)
+    ms = _section(tree, "mission_settings", create=True)
+    names: list[str] = []
+    for team, army, block in (("a", 2, "player"), ("b", 1, "player_teamB")):
+        blk_p = blk.find_block(ms, block)
+        if blk_p is None:
+            blk_p = []
+            ms.append(("b", block, blk_p))
+        blk_p[:] = [e for e in blk_p if not (e[0] == "v" and e[1] == "wing")]
+        for kind, utype, cls in (("tank", "tankModels", "aaa_dummy"), ("plane", "armada", plane_class)):
+            for i in range(1, per_type + 1):
+                n = f"{team}{kind}_{i:02d}"
+                props: blk.Block = [("v", "army", "i", str(army)), ("v", "count", "i", "1")]
+                body: blk.Block = [("v", "name", "t", blk.to_raw("t", n)),
+                                   ("v", "tm", "m", make_tm(x, y if kind == "plane" else 0, z)),
+                                   ("v", "unit_class", "t", blk.to_raw("t", cls)),
+                                   ("v", "closed_waypoints", "b", "no"),
+                                   ("b", "props", props), ("b", "way", [])]
+                units.append(("b", utype, body))
+                blk_p.append(("v", "wing", "t", blk.to_raw("t", n)))
+                names.append(n)
+    units.append(("b", "squad", make_squad(squad_name, names, x, y, z)))
+    return names
+
+
+MP_DEFAULTS = {"gt_mp_solo": True, "allowEmptyTeams": True, "allowedKillStreaks": True,
+               "useTankBots": False, "randomSpawnTeams": False, "openDiffLevels": True}
+
+
+def configure_multiplayer(tree: blk.Block, time_limit_min: int = 0, score_limit: int = 0, min_rank: int = 1,
+                          max_rank: int = 25, difficulty: str = "arcade", air: bool = True, tanks: bool = True,
+                          ships: bool = False, chapter: str = "air_ground_battles") -> None:
+    """Turn a mission into a custom-battle/PvP one (mirrors PVP_TankPolygon_v1.blk). time_limit_min/score_limit 0 = effectively endless."""
+    ms = _section(tree, "mission_settings", create=True)
+    m = blk.find_block(ms, "mission")
+    if m is None:
+        raise MissionError("mission_settings.mission missing")
+    for k, v in MP_DEFAULTS.items():
+        blk.set_value(m, k, "b", v)
+    blk.set_value(m, "chapter", "t", chapter)
+    blk.set_value(m, "timeLimit", "i", time_limit_min if time_limit_min else 100000)
+    score = score_limit if score_limit else 100000
+    blk.set_value(m, "scoreLimit", "i", score)
+    blk.set_value(m, "difficulty", "t", difficulty)
+    blk.set_value(m, "deathPenaltyMul", "r", 1.0)
+    # The game reads the ticket/score limit from the NESTED mission_settings.mission.mission block (see PVP_TankPolygon_v1.blk);
+    # without it tickets showed as tiny in game.
+    m[:] = [e for e in m if not (e[0] == "b" and e[1] in ("ranks", "allowedUnitTypes", "mission"))]
+    m.append(("b", "mission", [("v", "difficulty", "t", blk.to_raw("t", difficulty)),
+                               ("v", "useAlternativeMapCoord", "b", "yes"),
+                               ("v", "scoreLimit", "i", str(score)),
+                               ("v", "randomSpawnTeams", "b", "no"),
+                               ("v", "remapAiTankModels", "b", "yes")]))
+    m.append(("b", "ranks", [("v", "min", "i", str(min_rank)), ("v", "max", "i", str(max_rank))]))
+    m.append(("b", "allowedUnitTypes", [("v", "isAirplanesAllowed", "b", blk.to_raw("b", air)),
+                                        ("v", "isTanksAllowed", "b", blk.to_raw("b", tanks)),
+                                        ("v", "isShipsAllowed", "b", blk.to_raw("b", ships))]))
+
+
 # ---- analysis ----------------------------------------------------------------------
 
 def collect_names(tree: blk.Block) -> dict[str, set[str]]:
@@ -179,7 +321,7 @@ def summarize(tree: blk.Block) -> dict:
     }
 
 
-TARGET_TYPES = {"target_object", "unit", "area", "unit_or_area", "unit_or_area_squad", "trigger", "misObj", "object_or_text"}
+TARGET_TYPES = {"target_object", "unit", "area", "unit_or_area", "unit_or_area_squad", "trigger", "misObj"}  # object_or_text is free text (e.g. missionHint loc key), not a target
 
 
 def validate(tree: blk.Block) -> dict:
@@ -206,6 +348,11 @@ def validate(tree: blk.Block) -> dict:
         if n in seen:
             errors.append(f"duplicate unit name '{n}'")
         seen.add(n)
+    for utype, ub in blk.child_blocks(blk.find_block(tree, "units") or []):
+        if utype in ("area_squad", "squad"):
+            for e in blk.find_block(ub, "props") or []:
+                if e[0] == "v" and e[1] == "squad_members" and blk.to_py(e[2], e[3]) not in all_targets:
+                    warnings.append(f"squad '{blk.get(ub, 'name')}': member '{blk.to_py(e[2], e[3])}' not found")
     kinds = {"events": "events", "conditions": "conditions", "actions": "actions"}
     for tname, tb in blk.child_blocks(blk.find_block(tree, "triggers") or []):
         for part, kind in kinds.items():
@@ -224,15 +371,23 @@ def validate(tree: blk.Block) -> dict:
 def _check_params(controls: list[dict], block: blk.Block, ctx: str, targets: set[str],
                   errors: list[str], warnings: list[str]) -> None:
     by_name = {c["name"]: c for c in controls}
+    for c in controls:  # children of `set` groups are stored flat
+        if c["type"] == "set":
+            for ch in c.get("controls", []):
+                by_name.setdefault(ch["name"], ch)
     for e in block:
         if e[0] == "v":
             c = by_name.get(e[1])
+            if c is None and e[1] == "spawnEffect":
+                continue  # written by the editor itself but missing from the scheme
             if c is None:
                 warnings.append(f"{ctx}: parameter '{e[1]}' is not in the scheme")
                 continue
             val = blk.to_py(e[2], e[3])
             if "options" in c and str(val) not in c["options"] and not str(c["type"]).startswith("var"):
                 errors.append(f"{ctx}.{e[1]}: '{val}' is not one of {c['options']}")
+            if c.get("hints") and str(val) not in c["hints"]:
+                warnings.append(f"{ctx}.{e[1]}: '{val}' is not a known value (known: {c['hints'][:8]}...)")
             if c["type"] in TARGET_TYPES and val and c.get("target_type", "") not in ("var_int", "var_real", "var_string", "var_all", "var_bool", "var_point3"):
                 if str(val) not in targets:
                     warnings.append(f"{ctx}.{e[1]}: target '{val}' not found among units/areas/triggers/objectives")

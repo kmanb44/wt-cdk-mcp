@@ -38,5 +38,57 @@ Top-level blocks of a mission file: `mission_settings, imports, triggers, missio
 - Object groups from existing in-game rendInst objects: create `WarThunder\content\pkg_local\gameData\objectGroups\<name>.blk` with `className:t="composit"` and a `node{ type:t="rendInst" name:t="#<rendinst_name>" tm:m=[[1,0,0][0,1,0][0,0,1][0,0,0]] placeOnCollision:b=yes }`. Use `wt_set_value`/`wt_add_block` or write the file directly.
 - BLK syntax: `name:type=value`, blocks `name{ ... }`, types `t` text, `i` int, `r` real, `b` bool (`yes`/`no`), `p2/p3` vectors, `m` 4x3 matrix (3 rotation rows + position row).
 
+## Fastest path: `wt_build_custom_battle`
+One call builds the whole proven 24/7 mission (PvP spawns per team, far "chill" no-weapons spawn zone with enter/leave hints, infinite ammo outside it,
+16+16 player wings per team + `PlayerSquad`, 8 decorative always-visible objectives named after `text`, multiplayer settings, battle area). Parameters:
+`text` (e.g. `discord.gg/xyz`), `pvp_x/pvp_z`, `chill_x/chill_z`, `chill_radius`. Then tweak with the other tools. Source: `wt_cdk_mcp/recipes.py` (read it for the exact
+trigger layout). Known-good values on `levels/avg_container_port.bin`: port/PvP spawns around (0,0) (port is ~origin), chill spawn mirrored to the map corner
+(-15000, 15000) or (15000, -15000), `chill_radius` 25333 (edge ~ 2/3 of the way to the port; the user tuned it on the in-game map), battle area box 90000.
+Each team needs its OWN chill spawn zones/squad (sharing one squad left team A without a spawn). Infinite ammo = `unitRestore ammoRestore=true` on
+`PlayerSquad` (filtered) every 0.5s. Hints inside a repeating trigger blink: use a one-shot chain that re-arms itself.
+The "E5"/"F6" grid tags next to objectives are added by the game from their map position - they cannot be removed.
+No reference files are needed: everything learned from ExploreCargoPort / nht / PVP_TankPolygon is encoded in the tools and this file.
+
+## Recipe: 24/7 custom-battle (PvP) mission with several spawns
+Reference: `PVP_TankPolygon_v1.blk` (read it with `wt_read_block`; units can now be read by name, e.g. `units.teamA_tanks_spawn_grp`).
+1. `wt_new_mission` on the level (e.g. `levels/avg_container_port.bin`), then `wt_configure_multiplayer` (endless time/score, ranks, allowed unit types).
+2. One dummy player unit with `set_as_player=true` (still required), army 1.
+3. Spawns: `wt_add_area` Spheres (tanks need open ground; keep y just above terrain) → `wt_add_squad` (area_squad) per spawn → in an `initMission` trigger one
+   `missionMarkAsRespawnPoint` per spawn: `target`=squad, `team`=A/B/Both, `loc_name`=label shown on the spawn screen, `isIndividual`=true, `tags`={tank:true}
+   (set only the vehicle classes that may use it; tag defaults differ: tank/ship are false by default, air is true).
+   Also add `missionBattleArea` (a Box area) in the same trigger.
+   **Players**: call `wt_add_player_wings` (16 tank + 16 plane wings per team + a `PlayerSquad` of all of them) instead of one dummy unit. Real server
+   missions do this; each spawned player takes a wing slot of their vehicle type.
+4. A "no weapons" (chill) zone, the way ExploreCargoPort does it (a real working server mission): a trigger with `periodicEvent` 0.3s, `enable_after_complete=true`,
+   condition `unitWhenInArea` (object=`PlayerSquad`, target=zone) and action `unitSetProperties` (object=`PlayerSquad`, `useForTriggerFiltered=true`,
+   `cannotShoot=true`; also `isImmortal`, `speed`, `engineFire`, `forceVisibleOnMap`, `plane:{thrust_mult}` exist). Re-enable with another trigger on an area
+   (or `math=notNear2D`) setting `cannotShoot=false`. For per-player enter/leave messages use a unit var: `unitSetVar` (object_var_name) and filter the condition
+   with `object_var_name/object_var_comp_op/object_var_value`; show text with `playHint` (hintType `bottom`, literal text in `name`, target=`PlayerSquad`,
+   `useForTriggerFiltered=true`). `playerControls` / `unitSetZeroAmmo` did NOT work for this in a live battle - do not use them.
+5. Decorative "objectives" with no goal: `wt_add_objective` with **objective_id = the exact text to show** (ExploreCargoPort does this: ids such as
+   "Just Explore and have fun! "; duplicates differ by trailing spaces), `primary=true`, no csv. At `initMission` do `moSetObjectiveStatus` status=1 (the sample
+   does this) and, for a map icon, `moAddMissionObjective` (unit_or_area=area). Never complete them. The earlier approach (secondary objectives + csv keys +
+   moAddMissionObjective only) showed a blank list in live battles.
+
+### Lessons from in-game testing (keep these true)
+- Localisation lives in `usr_<missionfile>.csv` with header `<ID|readonly|noverify>;<English>;<Russian>;<Comments>` (a plain `<mission>.csv` is ignored:
+  objectives then show blank in custom battles and as raw ids in solo). `wt_add_objective` now writes this file and the `missions/<name>` title keys.
+- `missionMarkAsRespawnPoint` with `team=Both` is used by ExploreCargoPort (works there, with `isStrictSpawn=yes`, `canSpawnOnNeutral=yes`, full `tags` block,
+  `loc_name` as plain text, `target` = several areas or a squad), but my own Both point gave "No respawn base to start" once (cause unknown, maybe off-map).
+  One point per team (A and B) is proven; the tool writes the editor's explicit flags (spawnEffect, isStrictSpawn, ... offset).
+- ExploreCargoPort facts: full level extent in objects is x -19800..24600, z -13400..20900; the port is roughly within +-2000 of the origin. It sets
+  `deathPenaltyMul=0`, `respawnTimeMultiplier=0.1`, `restoreType=attempts`, `gt_mp_capture=yes`, `scoreLimit=29000`, all `missionType` flags no.
+  `unitSetProperties` `set` groups (Unit status / Attack params ...) are stored FLAT; `wt_add_trigger` now writes them flat and accepts child names directly.
+  Other tricks seen: `plane.thrust_mult` boost zones, `isImmortal`+`cannotShoot` "immortal" areas, `unitPutToSleep/unitWakeUp`, `addTextToUnit` labels.
+- Zones must be on valid ground INSIDE the map. The tools cannot read terrain or map bounds, so ask the user for real coordinates (editor cursor / Ctrl+Alt+D)
+  instead of guessing; a spawn zone off-map or in water also gives "No respawn base to start".
+
+- Triggers run ONCE and then disable themselves unless `enable_after_complete=true`; "while in zone" logic needs that flag or two triggers that enable each other.
+- Tickets: the game reads `scoreLimit` from the nested `mission_settings.mission.mission` block too (`wt_configure_multiplayer` writes both).
+- Team mapping follows the sample: `player` = team A = army 2, `player_teamB` = team B = army 1, and BOTH need a `wing` (dummy unit) or that team misbehaves.
+- Scheme `set` controls (e.g. unitSetZeroAmmo "Planes units") are optional groups: never write them as values. Names with spaces/slashes are quoted on save.
+- Weapon lock: use `unitSetProperties cannotShoot` on `PlayerSquad` (see recipe step 4). `playerControls` did not stop fire live; `unitSetZeroAmmo` is unverified.
+- Objective text: use the display text itself as the objective id, primary, no csv (see recipe step 5).
+
 ## Editor tips (for answering user questions)
 Space = free camera (WASD, Shift = fast); Q/W/E/R select/move/rotate/scale; P properties; H select by name; Z focus selection; Ctrl+M save; Ctrl+Alt+D drop to ground; F11 plugin list (disable `(filter) HeightMap` to hide the heightmap); Environment tab → "Sun #1 color multiplier" for brightness; console button shows errors in red.

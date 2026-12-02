@@ -86,7 +86,7 @@ def parse(text: str) -> Block:
                 if end < 0:
                     raise BlkError("unterminated quoted name")
                 pos = end + 1
-                name = text[start:pos]
+                name = text[start + 1:end]  # stored unquoted; serialize() re-quotes when needed
             else:
                 while pos < n and text[pos] not in _IDENT_END and not text.startswith("//", pos):
                     pos += 1
@@ -126,6 +126,11 @@ def parse(text: str) -> Block:
     return parse_block(True)
 
 
+def _qname(name: str) -> str:
+    """Names with spaces, slashes etc. (e.g. objective ids that are display text) must be quoted."""
+    return name if re.fullmatch(r"[A-Za-z0-9_.\-]+", name) else '"' + name.replace('"', "'") + '"'
+
+
 def serialize(block: Block, indent: int = 0) -> str:
     pad = "  " * indent
     out: list[str] = []
@@ -137,12 +142,12 @@ def serialize(block: Block, indent: int = 0) -> str:
             if e[2] == "include":
                 out.append(f"{pad}include {e[3]}")
             else:
-                out.append(f"{pad}{e[1]}:{e[2]}={e[3]}")
+                out.append(f"{pad}{_qname(e[1])}:{e[2]}={e[3]}")
             prev_block = False
         else:
             if out and indent <= 2:
                 out.append("")
-            out.append(f"{pad}{e[1]}{{")
+            out.append(f"{pad}{_qname(e[1])}{{")
             inner = serialize(e[2], indent + 1)
             if inner:
                 out.append(inner)
@@ -228,6 +233,9 @@ def find_block(block: Block, path: str) -> Block | None:
         return cur
     for part in path.split("."):
         nxt = next((e[2] for e in cur if e[0] == "b" and e[1] == part), None)
+        if nxt is None:
+            # units are stored as `armada{ name:t="x" ... }`: allow lookup by their `name` value
+            nxt = next((e[2] for e in cur if e[0] == "b" and get(e[2], "name") == part), None)
         if nxt is None:
             return None
         cur = nxt

@@ -116,5 +116,21 @@ def get_scheme(kind: str, name: str) -> list[dict] | None:
         p = MISSIONS_SCHEME_DIR / kind / f"{name}.scheme.nut"
         if not p.is_file():
             return None
-        _cache[key] = parse_scheme_text(p.read_text(encoding="utf-8", errors="replace"))
+        raw = p.read_text(encoding="utf-8", errors="replace")
+        controls = parse_scheme_text(raw)
+        hints = parse_hints(raw)
+        for c in controls:
+            if c["name"] in hints and "options" not in c:
+                c["hints"] = hints[c["name"]]
+        _cache[key] = controls
     return _cache[key]
+
+
+def parse_hints(text: str) -> dict[str, list[str]]:
+    """Some free-text controls (e.g. playerControls.control) keep their valid values in a trailing
+    `/* options=[ ... ] */` comment. Return {control name: [values]} so they can be shown to the model."""
+    out: dict[str, list[str]] = {}
+    for m in re.finditer(r'\{\s*name\s*=\s*"([^"]+)"[^{}]*\}\s*/\*\s*options\s*=\s*\[(.*?)\]\s*\*/', text, re.S):
+        body = re.sub(r"//[^\n]*", "", m.group(2))
+        out[m.group(1)] = list(dict.fromkeys(re.findall(r'"([^"]+)"', body)))
+    return out

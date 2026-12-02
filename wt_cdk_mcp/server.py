@@ -217,6 +217,60 @@ def wt_add_unit(path: str, unit_type: str, name: str, x: float, y: float, z: flo
 
 
 @mcp.tool()
+def wt_add_squad(path: str, name: str, members: list[str], unit_type: str = "area_squad",
+                 x: float = 0, y: float = 0, z: float = 0) -> str:
+    """Group existing areas (unit_type='area_squad') or units ('squad') under one name. Needed for spawns: add the spawn zones with
+    wt_add_area, group them here, then point missionMarkAsRespawnPoint.target at the squad name."""
+    try:
+        if unit_type not in ("area_squad", "squad"):
+            return "ERROR: unit_type must be area_squad or squad"
+        p, tree = M.load(path)
+        units = M._section(tree, "units", create=True)
+        names = M.collect_names(tree)
+        if name in names["units"]:
+            return f"ERROR: unit '{name}' exists"
+        known = names["areas"] | names["units"]
+        missing = [m for m in members if m not in known]
+        if missing:
+            return f"ERROR: members not found (create them first): {missing}"
+        units.append(("b", unit_type, M.make_squad(name, members, x, y, z)))
+        M.save(p, tree)
+        return f"added {unit_type} '{name}' with {len(members)} members"
+    except Exception as e:
+        return _err(e)
+
+
+@mcp.tool()
+def wt_add_player_wings(path: str, per_type: int = 16, squad_name: str = "PlayerSquad") -> str:
+    """Create the player slots a PvP/custom-battle mission needs: per team A/B, `per_type` tank wings and plane wings
+    (atank_01.., aplane_01.., btank_01.., bplane_01..), registered as the team's `wing` entries, plus one squad `PlayerSquad`
+    containing all of them. Use `object=PlayerSquad` + `useForTriggerFiltered=true` in triggers to affect only the players in an
+    area (this is how ExploreCargoPort disables shooting: unitSetProperties cannotShoot=true). Replaces any existing player wings."""
+    try:
+        p, tree = M.load(path)
+        names = M.add_player_wings(tree, per_type, squad_name=squad_name)
+        M.save(p, tree)
+        return f"added {len(names)} player wings + squad '{squad_name}'"
+    except Exception as e:
+        return _err(e)
+
+
+@mcp.tool()
+def wt_configure_multiplayer(path: str, time_limit_min: int = 0, score_limit: int = 0, min_rank: int = 1, max_rank: int = 25,
+                             difficulty: str = "arcade", air: bool = True, tanks: bool = True, ships: bool = False) -> str:
+    """Make the mission a custom-battle/PvP mission (gt_mp_solo, allowEmptyTeams, ranks, allowed unit types, time/score limits).
+    time_limit_min/score_limit 0 = effectively endless (for 24/7 servers). Still needs a dummy player wing, respawn points
+    (missionMarkAsRespawnPoint) and a missionBattleArea."""
+    try:
+        p, tree = M.load(path)
+        M.configure_multiplayer(tree, time_limit_min, score_limit, min_rank, max_rank, difficulty, air, tanks, ships)
+        M.save(p, tree)
+        return "multiplayer settings applied"
+    except Exception as e:
+        return _err(e)
+
+
+@mcp.tool()
 def wt_add_trigger(path: str, name: str, events: list[dict] | None = None, conditions: list[dict] | None = None,
                    actions: list[dict] | None = None, enabled: bool = True, comments: str = "",
                    actions_type: str = "PERFORM_ONE_BY_ONE", conditions_type: str = "ALL",
@@ -244,8 +298,10 @@ def wt_add_trigger(path: str, name: str, events: list[dict] | None = None, condi
 
 @mcp.tool()
 def wt_add_objective(path: str, objective_id: str, text: str = "", primary: bool = True) -> str:
-    """Add a mission objective (abstractMissionObjective) and write its text into the sibling <mission>.csv (the game reads quest text from
-    that file; ids are the first column). Completion is done from a trigger with moSetObjectiveStatus (status 2 = completed)."""
+    """Add a mission objective (abstractMissionObjective). BEST PRACTICE (from ExploreCargoPort): make `objective_id` the exact text you
+    want shown (spaces/punctuation allowed, names are quoted), leave `text` empty, keep primary=true; no csv is needed. If `text` differs
+    from the id it is written to usr_<mission>.csv. Show it at mission start with moSetObjectiveStatus status=1 (or moAddMissionObjective
+    with a unit/area to get a map icon); complete it with status 2."""
     try:
         p, tree = M.load(path)
         mo = M._section(tree, "mission_objectives", create=True)
@@ -263,17 +319,33 @@ def wt_add_objective(path: str, objective_id: str, text: str = "", primary: bool
         pr = blk.find_block(body, "props")
         if pr is not None:
             blk.set_value(pr, "isPrimary", "b", primary)
+            for junk in ("scoreConst", "scoreTime"):
+                pr[:] = [e for e in pr if not (e[0] == "v" and e[1] == junk)]
+            # the sample template carries timeLimit=1800: objectives would fail after 30 min. Make them effectively endless.
+            blk.set_value(pr, "timeLimit", "i", 31536000)
         mo.append(("b", objective_id, body))
         M.save(p, tree)
         msg = f"added objective {objective_id}"
-        if text:
-            csv = p.with_suffix(".csv")
-            line = f'"{objective_id}";"{text}"\n'
-            old = csv.read_text(encoding="utf-8-sig") if csv.is_file() else ""
-            if f'"{objective_id}";' not in old:
-                csv.write_text(old + line, encoding="utf-8", newline="\n")
-                msg += f" (+ {csv.name})"
+        # Working server missions (ExploreCargoPort) use the DISPLAY TEXT as the objective id and need no csv at all.
+        if text and text.strip() != objective_id.strip():
+            msg += f" (+ {M.write_loc(p, objective_id, text, tree)})"
         return msg
+    except Exception as e:
+        return _err(e)
+
+
+@mcp.tool()
+def wt_build_custom_battle(path: str, name: str, level: str, text: str, pvp_x: float = 0, pvp_z: float = 0,
+                           chill_x: float = -15000, chill_z: float = 15000, chill_radius: float = 25333,
+                           score_limit: int = 50000) -> str:
+    """One-call RECIPE (proven in a live custom battle): 24/7 PvP mission with per-team PvP spawns around (pvp_x, pvp_z), a far-away
+    'chill' spawn zone where weapons are disabled (per-player enter/leave hints), infinite ammo outside it, 16+16 player wings per team
+    and 8 always-visible decorative objectives named `text` (e.g. 'discord.gg/xyz'). Overwrites `path`. Coordinates are guesses: the
+    chill zone must be on valid ground inside the map (mirror a known-good spot); tell the user to check spawns in game."""
+    try:
+        from .recipes import build_custom_battle
+        log = build_custom_battle(path, name, level, text, (pvp_x, pvp_z), 700, (chill_x, chill_z), chill_radius, None, score_limit)
+        return log[-1]
     except Exception as e:
         return _err(e)
 
