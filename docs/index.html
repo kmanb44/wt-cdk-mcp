@@ -1,0 +1,254 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>cdk-mcp — War Thunder missions from a prompt</title>
+<meta name="description" content="An unofficial MCP server and skill that lets your AI agent build, edit and validate War Thunder CDK mission files.">
+<meta property="og:title" content="cdk-mcp — War Thunder missions from a prompt">
+<meta property="og:description" content="Describe a mission. Your agent builds a valid, editor-checked .blk file.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%231c1b1a'/><path d='M9 10l7 6-7 6' fill='none' stroke='%23d97757' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/><path d='M18 23h6' stroke='%23d97757' stroke-width='3' stroke-linecap='round'/></svg>">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #1a1918;
+    --bg-2: #211f1e;
+    --panel: #262423;
+    --line: #38342f;
+    --text: #ece7e1;
+    --muted: #a39b92;
+    --orange: #d97757;
+    --orange-2: #f0996f;
+    --glow: rgba(217, 119, 87, .18);
+    --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    --sans: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text); font-family: var(--sans);
+    line-height: 1.6; -webkit-font-smoothing: antialiased;
+    background-image:
+      radial-gradient(900px 500px at 50% -120px, var(--glow), transparent 70%),
+      linear-gradient(var(--bg), var(--bg));
+  }
+  a { color: var(--orange-2); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  .wrap { width: min(1040px, 100% - 32px); margin-inline: auto; }
+
+  /* nav */
+  nav { display: flex; align-items: center; justify-content: space-between; padding: 22px 0; }
+  .brand { font-family: var(--mono); font-weight: 700; letter-spacing: -.02em; color: var(--text); display: flex; gap: 10px; align-items: center; }
+  .brand i { color: var(--orange); font-style: normal; }
+  nav .links { display: flex; gap: 22px; font-size: 14px; }
+  nav .links a { color: var(--muted); }
+  nav .links a:hover { color: var(--text); text-decoration: none; }
+
+  /* hero */
+  .hero { padding: 56px 0 30px; text-align: center; }
+  .pill { display: inline-block; font-family: var(--mono); font-size: 12px; color: var(--orange-2);
+    border: 1px solid var(--line); background: var(--bg-2); padding: 5px 12px; border-radius: 999px; margin-bottom: 22px; }
+  h1 { font-size: clamp(34px, 6vw, 64px); line-height: 1.05; letter-spacing: -.035em; margin: 0 0 18px; font-weight: 700; }
+  h1 em { font-style: normal; color: var(--orange); }
+  .lede { color: var(--muted); font-size: clamp(16px, 2vw, 19px); max-width: 640px; margin: 0 auto 38px; }
+
+  /* fake agent prompt box */
+  .agent { max-width: 780px; margin: 0 auto; text-align: left; background: var(--panel); border: 1px solid var(--line);
+    border-radius: 14px; box-shadow: 0 30px 80px -30px rgba(0,0,0,.7), 0 0 0 1px rgba(217,119,87,.06), 0 0 60px -20px var(--glow); overflow: hidden; }
+  .agent .bar { display: flex; align-items: center; gap: 8px; padding: 11px 14px; background: var(--bg-2); border-bottom: 1px solid var(--line); }
+  .agent .dot { width: 10px; height: 10px; border-radius: 50%; background: #4a4540; }
+  .agent .dot:first-child { background: var(--orange); }
+  .agent .title { margin-left: 6px; font-family: var(--mono); font-size: 12px; color: var(--muted); }
+  .agent .body { padding: 22px 22px 18px; min-height: 132px; }
+  .prompt { font-family: var(--mono); font-size: clamp(15px, 2.2vw, 19px); line-height: 1.55; color: var(--text); min-height: 3.1em; }
+  .prompt .chev { color: var(--orange); margin-right: 10px; font-weight: 700; }
+  .prompt .fixed { color: var(--text); }
+  .caret { display: inline-block; width: .55em; height: 1.05em; background: var(--orange); vertical-align: -.17em; margin-left: 2px; animation: blink 1.05s steps(1) infinite; }
+  @keyframes blink { 50% { opacity: 0; } }
+  .agent .foot { display: flex; justify-content: space-between; gap: 10px; padding: 0 22px 16px; font-family: var(--mono); font-size: 12px; color: #7d756c; }
+  .agent .foot kbd { border: 1px solid var(--line); border-radius: 5px; padding: 1px 6px; color: var(--muted); }
+  .out { font-family: var(--mono); font-size: 13px; color: var(--muted); padding: 0 22px 20px; min-height: 64px; }
+  .out .ok { color: #8fbf7f; }
+  .out .o { color: var(--orange-2); }
+
+  .cta { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; margin-top: 34px; }
+  .btn { font-family: var(--sans); font-weight: 600; font-size: 15px; padding: 11px 20px; border-radius: 10px; border: 1px solid var(--line); color: var(--text); background: var(--panel); cursor: pointer; }
+  .btn:hover { text-decoration: none; border-color: #5a524a; }
+  .btn.primary { background: var(--orange); border-color: var(--orange); color: #1a1918; }
+  .btn.primary:hover { background: var(--orange-2); }
+
+  /* sections */
+  section { padding: 66px 0 10px; }
+  h2 { font-size: clamp(24px, 3.4vw, 34px); letter-spacing: -.025em; margin: 0 0 8px; }
+  h2 .n { font-family: var(--mono); font-size: .55em; color: var(--orange); margin-right: 10px; vertical-align: .2em; }
+  .sub { color: var(--muted); margin: 0 0 28px; max-width: 680px; }
+
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); gap: 14px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 20px; transition: border-color .2s, transform .2s; }
+  .card:hover { border-color: rgba(217,119,87,.5); transform: translateY(-2px); }
+  .card h3 { margin: 0 0 6px; font-size: 16px; display: flex; align-items: center; gap: 9px; }
+  .card h3 span { color: var(--orange); font-family: var(--mono); }
+  .card p { margin: 0; color: var(--muted); font-size: 14.5px; }
+
+  /* install */
+  .install { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
+  .install .head { display: flex; justify-content: space-between; align-items: center; padding: 11px 16px; background: var(--bg-2); border-bottom: 1px solid var(--line); font-family: var(--mono); font-size: 12px; color: var(--muted); }
+  .copy { font-family: var(--mono); font-size: 12px; background: transparent; color: var(--orange-2); border: 1px solid var(--line); border-radius: 7px; padding: 4px 10px; cursor: pointer; }
+  .copy:hover { border-color: var(--orange); }
+  .install pre { margin: 0; padding: 20px 18px; white-space: pre-wrap; word-break: break-word; font-family: var(--mono); font-size: 13.5px; line-height: 1.7; color: #d9d2c9; }
+  .install pre b { color: var(--orange-2); font-weight: 500; }
+  .steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; margin-top: 14px; }
+  .steps div { font-size: 14px; color: var(--muted); border-left: 2px solid var(--orange); padding: 2px 0 2px 12px; }
+  .steps b { color: var(--text); display: block; font-size: 14px; }
+
+  /* tools */
+  table { width: 100%; border-collapse: collapse; font-size: 14.5px; }
+  td, th { text-align: left; padding: 11px 14px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 500; font-size: 12.5px; font-family: var(--mono); text-transform: uppercase; letter-spacing: .06em; }
+  td:first-child { font-family: var(--mono); color: var(--orange-2); font-size: 13px; white-space: nowrap; }
+  .tablebox { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; overflow-x: auto; }
+
+  .note { margin-top: 26px; border: 1px dashed #4a433c; border-radius: 12px; padding: 16px 18px; color: var(--muted); font-size: 14px; background: rgba(217,119,87,.04); }
+  .note b { color: var(--orange-2); }
+
+  footer { margin-top: 70px; border-top: 1px solid var(--line); padding: 26px 0 50px; color: #8a8279; font-size: 13px; }
+  footer .row { display: flex; flex-wrap: wrap; gap: 10px 26px; justify-content: space-between; }
+
+  @media (max-width: 560px) { nav .links a:not(.gh) { display: none; } .agent .foot span:last-child { display: none; } }
+  @media (prefers-reduced-motion: reduce) { .caret { animation: none; } html { scroll-behavior: auto; } .card { transition: none; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <nav>
+    <a class="brand" href="#"><i>▍</i>cdk-mcp</a>
+    <div class="links">
+      <a href="#install">Install</a>
+      <a href="#why">Why an MCP</a>
+      <a href="#tools">Tools</a>
+      <a class="gh" href="https://github.com/kmanb44/wt-cdk-mcp">GitHub ↗</a>
+    </div>
+  </nav>
+
+  <header class="hero">
+    <span class="pill">unofficial · open source · MIT</span>
+    <h1>Describe a War Thunder mission.<br><em>Your agent builds it.</em></h1>
+    <p class="lede">An MCP server and skill that lets Claude Code (or any MCP agent) write real CDK mission files, checked against the Mission Editor's own definitions before you ever launch the game.</p>
+
+    <div class="agent" aria-label="Example prompts">
+      <div class="bar"><span class="dot"></span><span class="dot"></span><span class="dot"></span><span class="title">claude — ~/UserMissions</span></div>
+      <div class="body">
+        <div class="prompt"><span class="chev">&gt;</span><span class="fixed">Build me a mission where </span><span id="typed"></span><span class="caret"></span></div>
+      </div>
+      <div class="out" id="out" aria-live="off"></div>
+      <div class="foot"><span>wt_build_custom_battle · wt_add_trigger · wt_validate_mission</span><span><kbd>↵</kbd> to build</span></div>
+    </div>
+
+    <div class="cta">
+      <a class="btn primary" href="#install">Install in one paste</a>
+      <a class="btn" href="https://github.com/kmanb44/wt-cdk-mcp">View on GitHub</a>
+    </div>
+  </header>
+
+  <section id="why">
+    <h2><span class="n">01</span>Why not just let the agent edit the file?</h2>
+    <p class="sub">It could. But .blk files are 10,000-line, quirk-heavy, and the game gives you no error until you load them. The MCP is the guard rail; the skill is the memory.</p>
+    <div class="grid">
+      <div class="card"><h3><span>✓</span>Validated, not guessed</h3><p>Every event, condition, action and parameter is checked against the editor's real scheme files. Typos are rejected before you open the game.</p></div>
+      <div class="card"><h3><span>{}</span>Correct file format</h3><p>Quoted names, flat option groups, spawn flags, nested score limits: the quirks that cost hours in-game are handled once, in tested code.</p></div>
+      <div class="card"><h3><span>⚡</span>Big files, small context</h3><p>Read one block, add one trigger, find a unit by name, without pasting an 11,000-line mission into the agent's head.</p></div>
+      <div class="card"><h3><span>★</span>Battle-tested recipes</h3><p>One call builds a 24/7 PvP mission: team spawns, a no-weapons chill zone with enter/leave hints, infinite ammo outside it, always-on objectives.</p></div>
+      <div class="card"><h3><span>🧠</span>A skill that remembers</h3><p>Lessons from live custom battles (what works, what silently doesn't) ship with the skill, so your agent doesn't repeat them.</p></div>
+      <div class="card"><h3><span>🔒</span>Local and private</h3><p>Runs on your machine, reads your installed CDK, writes to your UserMissions folder. No game files in the repo.</p></div>
+    </div>
+  </section>
+
+  <section id="install">
+    <h2><span class="n">02</span>Install: let your agent do it</h2>
+    <p class="sub">Paste this into Claude Code (or any coding agent). It clones, installs, registers the server and the skill, then tells you to restart.</p>
+    <div class="install">
+      <div class="head"><span>paste into your agent</span><button class="copy" id="copy" type="button">copy</button></div>
+      <pre id="installText">Install the War Thunder CDK MCP server and skill from <b>https://github.com/kmanb44/wt-cdk-mcp</b>: clone the repo, then run `python -m pip install -e .` in it with the Python you will register (note its absolute path, e.g. `python -c "import sys; print(sys.executable)"`). Register the MCP server `war-thunder-cdk` in my MCP client config (Claude Code: `claude mcp add war-thunder-cdk --scope user -e WT_DIR="&lt;my War Thunder install folder&gt;" -- &lt;that absolute python path&gt; -m wt_cdk_mcp.server`; Claude Desktop: the `mcpServers` section of `claude_desktop_config.json`), and copy `.claude/skills/war-thunder-cdk` into my skills folder (Claude Code: `~/.claude/skills/`). Ask me for the War Thunder install folder if you can't find it (it contains `UserMissions` and `WarThunderCDK`). Ignore harmless git/pip progress text that shows as errors in PowerShell. Finally tell me to restart the client and check that the `wt_*` tools appear.</pre>
+    </div>
+    <div class="steps">
+      <div><b>Needs</b>War Thunder with the WarThunderCDK in the game folder, Python 3.10+</div>
+      <div><b>Other installs</b>Set <code>WT_DIR</code> for non-Steam, other drives, Linux/Proton</div>
+      <div><b>Then</b>Restart your client, ask for a mission, open it in the Mission Editor</div>
+    </div>
+  </section>
+
+  <section id="tools">
+    <h2><span class="n">03</span>What's inside</h2>
+    <p class="sub">19 tools your agent can call.</p>
+    <div class="tablebox">
+      <table>
+        <thead><tr><th>Tool</th><th>What it does</th></tr></thead>
+        <tbody>
+          <tr><td>wt_build_custom_battle</td><td>One call: a full 24/7 PvP mission with a no-weapons chill zone, infinite ammo and objectives</td></tr>
+          <tr><td>wt_new_mission · wt_add_unit · wt_add_area</td><td>Start a mission and place units, waypoints and zones</td></tr>
+          <tr><td>wt_add_trigger · wt_add_objective</td><td>Build the logic: events, conditions, actions, all scheme-checked</td></tr>
+          <tr><td>wt_add_squad · wt_add_player_wings · wt_configure_multiplayer</td><td>Spawn groups, player slots, custom-battle settings</td></tr>
+          <tr><td>wt_list_catalog · wt_get_scheme</td><td>Look up every valid element and its parameters</td></tr>
+          <tr><td>wt_summarize_mission · wt_read_block</td><td>Read existing missions without loading the whole file</td></tr>
+          <tr><td>wt_validate_mission</td><td>Check settings, player, types, enums and target names</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="note"><b>Honest caveat:</b> it can't launch the game or read terrain, so spawn positions are educated guesses. The recipe was tuned by hand in live battles on the container port map; other maps need their own coordinates. Open results in the Mission Editor to confirm.</div>
+  </section>
+
+  <footer>
+    <div class="row">
+      <span>Unofficial. Not affiliated with or endorsed by Gaijin Entertainment. War Thunder is a trademark of Gaijin Entertainment. This project contains no game files.</span>
+      <span><a href="https://github.com/kmanb44/wt-cdk-mcp">GitHub</a> · MIT license</span>
+    </div>
+  </footer>
+</div>
+
+<script>
+(function () {
+  var ideas = [
+    ["a 24/7 PvP port battle has a chill spawn where weapons are disabled", ["wt_build_custom_battle", "player wings, spawns, chill zone, infinite ammo"]],
+    ["I fly a P-39 through three waypoints, then kill four fighters", ["wt_add_unit ×5", "wt_add_trigger: waypoint chain → objective complete"]],
+    ["tanks fight over four capture points while bombers circle above", ["wt_add_area ×4", "wt_add_trigger: capture logic, AI bomber waypoints"]],
+    ["a speed-run race through the canyon has boost rings and no guns", ["wt_add_trigger: thrust_mult zones", "unitSetProperties cannotShoot"]],
+    ["a destroyer convoy needs escorting at dawn with my Discord link as the objective", ["wt_add_objective", "moSetObjectiveStatus"]],
+    ["everyone spawns immortal on a skyscraper and just explores", ["unitSetProperties isImmortal", "wt_validate_mission: ok"]]
+  ];
+  var typed = document.getElementById("typed"), out = document.getElementById("out");
+  var reduce = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
+  var i = 0;
+
+  function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+
+  async function run() {
+    if (reduce) { typed.textContent = ideas[0][0] + "…"; out.innerHTML = '<span class="ok">✓</span> ' + ideas[0][1].join(" · "); return; }
+    while (true) {
+      var idea = ideas[i % ideas.length];
+      out.innerHTML = "";
+      for (var c = 1; c <= idea[0].length; c++) { typed.textContent = idea[0].slice(0, c); await sleep(24 + Math.random() * 38); }
+      await sleep(420);
+      out.innerHTML = '<span class="o">●</span> building…';
+      await sleep(650);
+      out.innerHTML = idea[1].map(function (l) { return '<div><span class="ok">✓</span> ' + l + "</div>"; }).join("");
+      await sleep(2300);
+      while (typed.textContent.length) { typed.textContent = typed.textContent.slice(0, -2); await sleep(10); }
+      await sleep(250);
+      i++;
+    }
+  }
+  run();
+
+  var btn = document.getElementById("copy"), src = document.getElementById("installText");
+  btn.addEventListener("click", function () {
+    var text = src.textContent;
+    function done(ok) { btn.textContent = ok ? "copied ✓" : "select + copy"; setTimeout(function () { btn.textContent = "copy"; }, 1800); }
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(function () { done(true); }, function () { done(false); });
+    else done(false);
+  });
+})();
+</script>
+</body>
+</html>
