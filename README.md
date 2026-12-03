@@ -25,7 +25,9 @@ Notes: the server only reads and writes plain files, so it runs anywhere Python 
 ## Quick install (let your agent do it)
 Paste this into your coding agent (Claude Code etc.):
 
-> Install the War Thunder CDK MCP server and skill from https://github.com/kmanb44/wt-cdk-mcp: clone the repo, then run `python -m pip install -e .` in it with the Python you will register (note its absolute path, e.g. `python -c "import sys; print(sys.executable)"`). Register the MCP server `war-thunder-cdk` in my MCP client config (Claude Code: `claude mcp add war-thunder-cdk --scope user -e WT_DIR="<my War Thunder install folder>" -- <that absolute python path> -m wt_cdk_mcp.server`; Claude Desktop: the `mcpServers` section of `claude_desktop_config.json`), and copy `.claude/skills/war-thunder-cdk` into my skills folder (Claude Code: `~/.claude/skills/`). Ask me for the War Thunder install folder if you can't find it (it contains `UserMissions` and `WarThunderCDK`). Ignore harmless git/pip progress text that shows as errors in PowerShell. Finally tell me to restart the client and check that the `wt_*` tools appear.
+> Install the War Thunder CDK MCP server and skill from https://github.com/kmanb44/wt-cdk-mcp by following the install steps in its README. Ask me for my War Thunder folder if you can't find it, and tell me to restart when you're done.
+
+The steps it follows are under **Setup** below. Details for agents: use the absolute path of the Python you `pip install -e .` with as the MCP `command` (`python -c "import sys; print(sys.executable)"`); Claude Code: `claude mcp add war-thunder-cdk --scope user -e WT_DIR="<War Thunder folder>" -- <absolute python path> -m wt_cdk_mcp.server`; the War Thunder folder contains `UserMissions` and `WarThunderCDK`; git/pip progress text shown as errors in PowerShell is harmless; afterwards, check that the `wt_*` tools appear.
 
 ## Setup
 ```powershell

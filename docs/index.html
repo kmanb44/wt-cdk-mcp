@@ -89,7 +89,7 @@
   .card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 20px; transition: border-color .2s, transform .2s; }
   .card:hover { border-color: rgba(217,119,87,.5); transform: translateY(-2px); }
   .card h3 { margin: 0 0 6px; font-size: 16px; display: flex; align-items: center; gap: 9px; }
-  .card h3 span { color: var(--orange); font-family: var(--mono); }
+  .card h3 svg { width: 20px; height: 20px; flex: none; fill: none; stroke: var(--orange); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
   .card p { margin: 0; color: var(--muted); font-size: 14.5px; }
 
   /* install */
@@ -156,12 +156,12 @@
     <h2><span class="n">01</span>Why not just let the agent edit the file?</h2>
     <p class="sub">It could. But .blk files are 10,000-line, quirk-heavy, and the game gives you no error until you load them. The MCP is the guard rail; the skill is the memory.</p>
     <div class="grid">
-      <div class="card"><h3><span>✓</span>Validated, not guessed</h3><p>Every event, condition, action and parameter is checked against the editor's real scheme files. Typos are rejected before you open the game.</p></div>
-      <div class="card"><h3><span>{}</span>Correct file format</h3><p>Quoted names, flat option groups, spawn flags, nested score limits: the quirks that cost hours in-game are handled once, in tested code.</p></div>
-      <div class="card"><h3><span>⚡</span>Big files, small context</h3><p>Read one block, add one trigger, find a unit by name, without pasting an 11,000-line mission into the agent's head.</p></div>
-      <div class="card"><h3><span>★</span>Battle-tested recipes</h3><p>One call builds a 24/7 PvP mission: team spawns, a no-weapons chill zone with enter/leave hints, infinite ammo outside it, always-on objectives.</p></div>
-      <div class="card"><h3><span>🧠</span>A skill that remembers</h3><p>Lessons from live custom battles (what works, what silently doesn't) ship with the skill, so your agent doesn't repeat them.</p></div>
-      <div class="card"><h3><span>🔒</span>Local and private</h3><p>Runs on your machine, reads your installed CDK, writes to your UserMissions folder. No game files in the repo.</p></div>
+      <div class="card"><h3><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>Validated, not guessed</h3><p>Every event, condition, action and parameter is checked against the editor's real scheme files. Typos are rejected before you open the game.</p></div>
+      <div class="card"><h3><svg viewBox="0 0 24 24"><path d="M9 4C6 4 7 9 5 12c2 3 1 8 4 8M15 4c3 0 2 5 4 8-2 3-1 8-4 8"/></svg>Correct file format</h3><p>Quoted names, flat option groups, spawn flags, nested score limits: the quirks that cost hours in-game are handled once, in tested code.</p></div>
+      <div class="card"><h3><svg viewBox="0 0 24 24"><path d="M13 3L5 14h6l-1 7 8-11h-6z"/></svg>Big files, small context</h3><p>Read one block, add one trigger, find a unit by name, without pasting an 11,000-line mission into the agent's head.</p></div>
+      <div class="card"><h3><svg viewBox="0 0 24 24"><path d="M12 3l2.7 5.6 6.1.8-4.4 4.3 1.1 6.1L12 17l-5.5 2.8 1.1-6.1L3.2 9.4l6.1-.8z"/></svg>Battle-tested recipes</h3><p>One call builds a 24/7 PvP mission: team spawns, a no-weapons chill zone with enter/leave hints, infinite ammo outside it, always-on objectives.</p></div>
+      <div class="card"><h3><svg viewBox="0 0 24 24"><path d="M6 3h11a1 1 0 011 1v16a1 1 0 01-1 1H6a2 2 0 01-2-2V5a2 2 0 012-2z"/><path d="M4 18a2 2 0 012-2h12M9 7h5"/></svg>A skill that remembers</h3><p>Lessons from live custom battles (what works, what silently doesn't) ship with the skill, so your agent doesn't repeat them.</p></div>
+      <div class="card"><h3><svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 018 0v3"/></svg>Local and private</h3><p>Runs on your machine, reads your installed CDK, writes to your UserMissions folder. No game files in the repo.</p></div>
     </div>
   </section>
 
@@ -170,7 +170,7 @@
     <p class="sub">Paste this into Claude Code (or any coding agent). It clones, installs, registers the server and the skill, then tells you to restart.</p>
     <div class="install">
       <div class="head"><span>paste into your agent</span><button class="copy" id="copy" type="button">copy</button></div>
-      <pre id="installText">Install the War Thunder CDK MCP server and skill from <b>https://github.com/kmanb44/wt-cdk-mcp</b>: clone the repo, then run `python -m pip install -e .` in it with the Python you will register (note its absolute path, e.g. `python -c "import sys; print(sys.executable)"`). Register the MCP server `war-thunder-cdk` in my MCP client config (Claude Code: `claude mcp add war-thunder-cdk --scope user -e WT_DIR="&lt;my War Thunder install folder&gt;" -- &lt;that absolute python path&gt; -m wt_cdk_mcp.server`; Claude Desktop: the `mcpServers` section of `claude_desktop_config.json`), and copy `.claude/skills/war-thunder-cdk` into my skills folder (Claude Code: `~/.claude/skills/`). Ask me for the War Thunder install folder if you can't find it (it contains `UserMissions` and `WarThunderCDK`). Ignore harmless git/pip progress text that shows as errors in PowerShell. Finally tell me to restart the client and check that the `wt_*` tools appear.</pre>
+      <pre id="installText">Install the War Thunder CDK MCP server and skill from <b>https://github.com/kmanb44/wt-cdk-mcp</b> by following the install steps in its README. Ask me for my War Thunder folder if you can't find it, and tell me to restart when you're done.</pre>
     </div>
     <div class="steps">
       <div><b>Needs</b>War Thunder with the WarThunderCDK in the game folder, Python 3.10+</div>
@@ -244,7 +244,7 @@
   var btn = document.getElementById("copy"), src = document.getElementById("installText");
   btn.addEventListener("click", function () {
     var text = src.textContent;
-    function done(ok) { btn.textContent = ok ? "copied ✓" : "select + copy"; setTimeout(function () { btn.textContent = "copy"; }, 1800); }
+    function done(ok) { btn.textContent = ok ? "copied" :"select + copy"; setTimeout(function () { btn.textContent = "copy"; }, 1800); }
     if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(function () { done(true); }, function () { done(false); });
     else done(false);
   });
