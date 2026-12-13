@@ -39,13 +39,15 @@ Top-level blocks of a mission file: `mission_settings, imports, triggers, missio
 - BLK syntax: `name:type=value`, blocks `name{ ... }`, types `t` text, `i` int, `r` real, `b` bool (`yes`/`no`), `p2/p3` vectors, `m` 4x3 matrix (3 rotation rows + position row).
 
 ## Fastest path: `wt_build_custom_battle`
-One call builds the whole proven 24/7 mission (PvP spawns per team, far "chill" no-weapons spawn zone with enter/leave hints, infinite ammo outside it,
+One call builds the whole proven 24/7 mission (PvP tank/air/heli spawns per team, far "chill" no-weapons spawn zone (also with tank/air/heli spawns) with enter/leave hints, infinite ammo outside it,
 16+16 player wings per team + `PlayerSquad`, 8 decorative always-visible objectives named after `text`, multiplayer settings, battle area). Parameters:
 `text` (e.g. `discord.gg/xyz`), `pvp_x/pvp_z`, `chill_x/chill_z`, `chill_radius`. Then tweak with the other tools. Source: `wt_cdk_mcp/recipes.py` (read it for the exact
 trigger layout). Known-good values on `levels/avg_container_port.bin`: port/PvP spawns around (0,0) (port is ~origin), chill spawn mirrored to the map corner
 (-15000, 15000) or (15000, -15000), `chill_radius` 25333 (edge ~ 2/3 of the way to the port; the user tuned it on the in-game map), battle area box 90000.
 Each team needs its OWN chill spawn zones/squad (sharing one squad left team A without a spawn). Infinite ammo = `unitRestore ammoRestore=true` on
 `PlayerSquad` (filtered) every 0.5s. Hints inside a repeating trigger blink: use a one-shot chain that re-arms itself.
+Heli spawns: air Sphere (~200 m up) → squad → respawn point with tags `helicopter`, `type_attack_helicopter`, `type_utility_helicopter` (from
+ExploreCargoPort). Helis use the plane wing slots from `wt_add_player_wings`; no separate heli wings are needed.
 The "E5"/"F6" grid tags next to objectives are added by the game from their map position - they cannot be removed.
 No reference files are needed: everything learned from ExploreCargoPort / nht / PVP_TankPolygon is encoded in the tools and this file.
 

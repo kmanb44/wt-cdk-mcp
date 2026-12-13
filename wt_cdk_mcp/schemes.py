@@ -7,7 +7,7 @@ import re
 from pathlib import Path
 
 DEFAULT_WT = r"C:\Program Files (x86)\Steam\steamapps\common\War Thunder"
-WT_DIR = Path(os.environ.get("WT_DIR", DEFAULT_WT))
+WT_DIR = Path(os.environ.get("WT_DIR") or DEFAULT_WT)  # `or`: a plugin setting left blank arrives as ""
 MISSIONS_SCHEME_DIR = WT_DIR / "WarThunderCDK" / "dagor_cdk" / "windows-x86_64" / "plugins" / "daEditorX" / "missions"
 USER_MISSIONS_DIR = WT_DIR / "UserMissions"
 

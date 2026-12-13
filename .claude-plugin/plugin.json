@@ -1,0 +1,36 @@
+{
+  "name": "wt-cdk-mcp",
+  "version": "0.1.0",
+  "description": "Create, edit and validate War Thunder CDK mission files (.blk): MCP server + skill",
+  "author": { "name": "kmanb44" },
+  "homepage": "https://github.com/kmanb44/wt-cdk-mcp",
+  "repository": "https://github.com/kmanb44/wt-cdk-mcp",
+  "license": "MIT",
+  "keywords": ["war-thunder", "cdk", "mission-editor", "blk", "mcp"],
+  "userConfig": {
+    "wt_dir": {
+      "type": "directory",
+      "title": "War Thunder folder",
+      "description": "The game folder that contains UserMissions and WarThunderCDK",
+      "required": false,
+      "default": "C:\\Program Files (x86)\\Steam\\steamapps\\common\\War Thunder"
+    },
+    "python": {
+      "type": "string",
+      "title": "Python command",
+      "description": "Python 3.10+ with the mcp package installed (e.g. python3 on Linux/macOS, or a venv's python)",
+      "required": false,
+      "default": "python"
+    }
+  },
+  "mcpServers": {
+    "war-thunder-cdk": {
+      "command": "${user_config.python}",
+      "args": ["-m", "wt_cdk_mcp.server"],
+      "env": {
+        "PYTHONPATH": "${CLAUDE_PLUGIN_ROOT}",
+        "WT_DIR": "${user_config.wt_dir}"
+      }
+    }
+  }
+}

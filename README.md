@@ -22,18 +22,36 @@ The default game folder is the Windows Steam path `C:\Program Files (x86)\Steam\
 
 Notes: the server only reads and writes plain files, so it runs anywhere Python does; the mission *editor* itself (`missioned.cmd`) is Windows-only (use Proton/Wine to run it). The element definitions are read from the CDK's `windows-x86_64` folder, so the CDK must be present in the game folder. On Linux/macOS use `python3` as the MCP `command` if `python` does not exist. Missions are written to `<WT_DIR>/UserMissions`; pass an absolute path to any tool to save elsewhere.
 
-## Quick install (let your agent do it)
-Paste this into your coding agent (Claude Code etc.):
+## Install as a Claude Code plugin (recommended)
+This repo is a Claude Code plugin and its own marketplace; the plugin bundles the MCP server and the skill.
+
+1. Install the server's one Python dependency (Python 3.10+):
+   ```powershell
+   python -m pip install "mcp>=1.2,<2"
+   ```
+2. In Claude Code:
+   ```
+   /plugin marketplace add kmanb44/wt-cdk-mcp
+   /plugin install wt-cdk-mcp@wt-cdk-mcp
+   ```
+   (or from a terminal: `claude plugin marketplace add kmanb44/wt-cdk-mcp`, then `claude plugin install wt-cdk-mcp@wt-cdk-mcp`)
+3. Set the plugin's options if the defaults don't fit you: **War Thunder folder** (default: the Windows Steam path, see the table above) and
+   **Python command** (default `python`; use `python3` on Linux/macOS, or the absolute path of a venv's python). Claude Code asks for them when
+   you enable the plugin; change them later in `/plugin`, or with `claude plugin configure wt-cdk-mcp@wt-cdk-mcp`.
+4. Restart Claude Code. The `wt_*` tools and the `war-thunder-cdk` skill then work in every project. Update with `/plugin update wt-cdk-mcp`.
+
+## Quick install for other MCP clients (let your agent do it)
+Paste this into your coding agent:
 
 > Install the War Thunder CDK MCP server and skill from https://github.com/kmanb44/wt-cdk-mcp by following the install steps in its README. Ask me for my War Thunder folder if you can't find it, and tell me to restart when you're done.
 
 The steps it follows are under **Setup** below. Details for agents: use the absolute path of the Python you `pip install -e .` with as the MCP `command` (`python -c "import sys; print(sys.executable)"`); Claude Code: `claude mcp add war-thunder-cdk --scope user -e WT_DIR="<War Thunder folder>" -- <absolute python path> -m wt_cdk_mcp.server`; the War Thunder folder contains `UserMissions` and `WarThunderCDK`; git/pip progress text shown as errors in PowerShell is harmless; afterwards, check that the `wt_*` tools appear.
 
-## Setup
+## Manual setup
 ```powershell
 pip install -e .
 ```
-Open this folder in Claude Code; the project-level `.mcp.json` registers the server automatically (only while working in this folder). If your game is elsewhere, set `WT_DIR` in the MCP config's `env` (a shell `$env:WT_DIR` only affects processes started from that shell, not an MCP client's server):
+Open this folder in Claude Code; the project-level `.mcp.json` registers the server automatically (only while working in this folder; to develop the plugin itself run `claude --plugin-dir .`). If your game is elsewhere, set `WT_DIR` in the MCP config's `env` (a shell `$env:WT_DIR` only affects processes started from that shell, not an MCP client's server):
 ```powershell
 $env:WT_DIR = "C:\Program Files (x86)\Steam\steamapps\common\War Thunder"
 ```
@@ -41,7 +59,7 @@ To use it from another project or Claude Desktop, add to your MCP config (use th
 ```json
 { "mcpServers": { "war-thunder-cdk": { "command": "python", "args": ["-m", "wt_cdk_mcp.server"], "env": { "WT_DIR": "C:\\path\\to\\War Thunder" } } } }
 ```
-and copy `.claude/skills/war-thunder-cdk` into your skills folder.
+and copy `skills/war-thunder-cdk` into your skills folder.
 
 ## Tools
 | Tool | Purpose |
@@ -51,7 +69,7 @@ and copy `.claude/skills/war-thunder-cdk` into your skills folder.
 | `wt_summarize_mission`, `wt_read_block` | Read a mission |
 | `wt_new_mission`, `wt_add_unit`, `wt_add_area`, `wt_add_trigger`, `wt_add_objective` | Build a mission |
 | `wt_add_squad`, `wt_add_player_wings`, `wt_configure_multiplayer` | Spawn groups, player slots, PvP settings |
-| `wt_build_custom_battle` | One-call 24/7 PvP mission with a no-weapons chill zone, infinite ammo and objectives |
+| `wt_build_custom_battle` | One-call 24/7 PvP mission with tank/air/heli spawns, a no-weapons chill zone, infinite ammo and objectives |
 | `wt_set_value`, `wt_add_block`, `wt_remove` | Generic edits |
 | `wt_validate_mission` | Check settings, player, trigger types/params/enums, target names |
 

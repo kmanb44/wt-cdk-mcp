@@ -7,9 +7,13 @@ from __future__ import annotations
 
 import copy
 import json
+import sys
 from typing import Any
 
-from mcp.server.fastmcp import FastMCP
+try:
+    from mcp.server.fastmcp import FastMCP
+except ImportError:
+    sys.exit(f'wt-cdk-mcp needs the "mcp" package for this Python ({sys.executable}): run  {sys.executable} -m pip install "mcp>=1.2,<2"')
 
 from . import blk, missions as M, schemes
 
@@ -338,7 +342,7 @@ def wt_add_objective(path: str, objective_id: str, text: str = "", primary: bool
 def wt_build_custom_battle(path: str, name: str, level: str, text: str, pvp_x: float = 0, pvp_z: float = 0,
                            chill_x: float = -15000, chill_z: float = 15000, chill_radius: float = 25333,
                            score_limit: int = 50000) -> str:
-    """One-call RECIPE (proven in a live custom battle): 24/7 PvP mission with per-team PvP spawns around (pvp_x, pvp_z), a far-away
+    """One-call RECIPE (proven in a live custom battle): 24/7 PvP mission with per-team tank/air/heli spawns around (pvp_x, pvp_z), a far-away
     'chill' spawn zone where weapons are disabled (per-player enter/leave hints), infinite ammo outside it, 16+16 player wings per team
     and 8 always-visible decorative objectives named `text` (e.g. 'discord.gg/xyz'). Overwrites `path`. Coordinates are guesses: the
     chill zone must be on valid ground inside the map (mirror a known-good spot); tell the user to check spawns in game."""

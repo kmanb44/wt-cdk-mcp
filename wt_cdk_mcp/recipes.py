@@ -1,6 +1,6 @@
 """Whole-mission recipes built from the server tools. Proven in a live custom battle on levels/avg_container_port.bin.
 
-build_custom_battle: a 24/7 PvP mission with a PvP spawn per team, a "chill" spawn zone far away where weapons are disabled
+build_custom_battle: a 24/7 PvP mission with PvP tank/air/heli spawns per team, a "chill" spawn zone far away where weapons are disabled
 (and per-player enter/leave messages), infinite ammo outside the chill zone, and decorative always-visible objectives.
 All patterns come from ExploreCargoPort (a working server mission) and in-game testing - see SKILL.md.
 """
@@ -12,7 +12,7 @@ from typing import Any
 def build_custom_battle(path: str, name: str, level: str, text: str, pvp_center: tuple[float, float] = (0, 0),
                         pvp_spread: float = 700, chill_center: tuple[float, float] = (-15000, 15000),
                         chill_radius: float = 25333, marker_points: list[tuple[float, float]] | None = None,
-                        score_limit: int = 50000, ground_y: float = 5, air_y: float = 600,
+                        score_limit: int = 50000, ground_y: float = 5, air_y: float = 600, heli_y: float = 200,
                         battle_size: float = 90000, wings_per_type: int = 16) -> list[str]:
     """Create the mission at `path`. `text` is the server tag shown as objectives/briefing (e.g. 'discord.gg/xyz').
     Coordinates are guesses (tools cannot read terrain): ground_y/positions should be verified in the editor. Returns a log."""
@@ -52,6 +52,11 @@ def build_custom_battle(path: str, name: str, level: str, text: str, pvp_center:
     cb = zones("chill_B_tank", cx + 150, cz, axis="x")
     ok(S.wt_add_area(path, "chill_A_air", "Sphere", cx - 150, air_y, cz, radius=50))
     ok(S.wt_add_area(path, "chill_B_air", "Sphere", cx + 150, air_y, cz, radius=50))
+    # Helicopters spawn in the air (like ExploreCargoPort's HelicopterSpawn spheres), low and offset from the plane spawns.
+    helis = (("pvp_A_heli", px - pvp_spread - 100, pz + 300), ("pvp_B_heli", px + pvp_spread + 100, pz + 300),
+             ("chill_A_heli", cx - 150, cz + 300), ("chill_B_heli", cx + 150, cz + 300))
+    for nm, x, z in helis:
+        ok(S.wt_add_area(path, nm, "Sphere", x, heli_y, z, radius=50))
     ok(S.wt_add_area(path, "chill_zone", "Sphere", cx, ground_y, cz, radius=chill_radius))
     ok(S.wt_add_area(path, "battle_area", "Box", 0, 500, 0, length=battle_size, height=15000, width=battle_size))
     for nm, mem, x, y, z in (("pvp_A_tank_grp", a, px - pvp_spread, ground_y, pz), ("pvp_B_tank_grp", b, px + pvp_spread, ground_y, pz),
@@ -60,6 +65,8 @@ def build_custom_battle(path: str, name: str, level: str, text: str, pvp_center:
                              ("chill_A_tank_grp", ca, cx - 150, ground_y, cz), ("chill_B_tank_grp", cb, cx + 150, ground_y, cz),
                              ("chill_A_air_grp", ["chill_A_air"], cx - 150, air_y, cz), ("chill_B_air_grp", ["chill_B_air"], cx + 150, air_y, cz)):
         ok(S.wt_add_squad(path, nm, mem, x=x, y=y, z=z))
+    for nm, x, z in helis:
+        ok(S.wt_add_squad(path, f"{nm}_grp", [nm], x=x, y=heli_y, z=z))
 
     # Objectives: id == displayed text, primary, no csv (ids must be unique: pad with trailing spaces).
     pts = marker_points or [(px + dx, pz + dz) for dx, dz in ((-1200, 800), (-300, 1300), (500, 1100), (1300, 600),
@@ -77,6 +84,8 @@ def build_custom_battle(path: str, name: str, level: str, text: str, pvp_center:
                                                                 "isIndividual": True, "showOnMap": True, "tags": tags}}
 
     air = {k: True for k in ("type_fighter", "type_assault", "type_bomber", "type_interceptor", "type_aa_fighter")}
+    # Heli tags as in ExploreCargoPort; helis take the plane wing slots, so no extra player wings are needed.
+    heli = {k: True for k in ("helicopter", "type_attack_helicopter", "type_utility_helicopter")}
     ok(S.wt_add_trigger(path, "onStartMission", events=[{"type": "initMission"}], actions=[
         {"type": "missionBattleArea", "params": {"area": "battle_area", "air": True, "ground": True,
                                                  "mapArea": False, "killOutOfBattleArea": False}},
@@ -88,6 +97,10 @@ def build_custom_battle(path: str, name: str, level: str, text: str, pvp_center:
         resp("Chill Outskirts - no weapons (tanks)", "chill_B_tank_grp", "B", {"tank": True}),
         resp("Chill Outskirts - no weapons (air)", "chill_A_air_grp", "A", air),
         resp("Chill Outskirts - no weapons (air)", "chill_B_air_grp", "B", air),
+        resp("PvP - Team A (heli)", "pvp_A_heli_grp", "A", heli),
+        resp("PvP - Team B (heli)", "pvp_B_heli_grp", "B", heli),
+        resp("Chill Outskirts - no weapons (heli)", "chill_A_heli_grp", "A", heli),
+        resp("Chill Outskirts - no weapons (heli)", "chill_B_heli_grp", "B", heli),
     ] + marker_actions, actions_type="PERFORM_ALL"))
 
     def cond(math: str, check: str) -> list[dict]:

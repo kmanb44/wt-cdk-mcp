@@ -1,0 +1,12 @@
+{
+  "name": "wt-cdk-mcp",
+  "owner": { "name": "kmanb44" },
+  "description": "War Thunder CDK mission tools for Claude Code",
+  "plugins": [
+    {
+      "name": "wt-cdk-mcp",
+      "source": "./",
+      "description": "Create, edit and validate War Thunder CDK mission files (.blk): MCP server + skill"
+    }
+  ]
+}

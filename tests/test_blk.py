@@ -90,3 +90,7 @@ def test_recipe_builds_valid_mission(tmp_path):
     from wt_cdk_mcp import server
     out = server.wt_build_custom_battle(str(tmp_path / "m.blk"), "t_recipe", "levels/avg_container_port.bin", "example.gg/x")
     assert "'ok': True" in out
+    text = (tmp_path / "m.blk").read_text(encoding="utf-8")
+    for grp in ("pvp_A_heli_grp", "pvp_B_heli_grp", "chill_A_heli_grp", "chill_B_heli_grp"):
+        assert f'name:t="{grp}"' in text and f'target:t="{grp}"' in text
+    assert text.count("type_attack_helicopter:b=yes") == 4
