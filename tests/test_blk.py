@@ -94,3 +94,6 @@ def test_recipe_builds_valid_mission(tmp_path):
     for grp in ("pvp_A_heli_grp", "pvp_B_heli_grp", "chill_A_heli_grp", "chill_B_heli_grp"):
         assert f'name:t="{grp}"' in text and f'target:t="{grp}"' in text
     assert text.count("type_attack_helicopter:b=yes") == 4
+    # chill zone: immortal (survives the tank-map border) and no battle area
+    assert "isImmortal:b=yes" in text and "isImmortal:b=no" in text
+    assert "missionBattleArea" not in text

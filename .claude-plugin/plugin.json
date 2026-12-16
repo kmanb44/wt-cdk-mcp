@@ -1,6 +1,6 @@
 {
   "name": "wt-cdk-mcp",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Create, edit and validate War Thunder CDK mission files (.blk): MCP server + skill",
   "author": { "name": "kmanb44" },
   "homepage": "https://github.com/kmanb44/wt-cdk-mcp",

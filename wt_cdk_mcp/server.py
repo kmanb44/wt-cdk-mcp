@@ -340,7 +340,7 @@ def wt_add_objective(path: str, objective_id: str, text: str = "", primary: bool
 
 @mcp.tool()
 def wt_build_custom_battle(path: str, name: str, level: str, text: str, pvp_x: float = 0, pvp_z: float = 0,
-                           chill_x: float = -15000, chill_z: float = 15000, chill_radius: float = 25333,
+                           chill_x: float = -15000, chill_z: float = 15000, chill_radius: float = 20000,
                            score_limit: int = 50000) -> str:
     """One-call RECIPE (proven in a live custom battle): 24/7 PvP mission with per-team tank/air/heli spawns around (pvp_x, pvp_z), a far-away
     'chill' spawn zone where weapons are disabled (per-player enter/leave hints), infinite ammo outside it, 16+16 player wings per team

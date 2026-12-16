@@ -11,9 +11,9 @@ from typing import Any
 
 def build_custom_battle(path: str, name: str, level: str, text: str, pvp_center: tuple[float, float] = (0, 0),
                         pvp_spread: float = 700, chill_center: tuple[float, float] = (-15000, 15000),
-                        chill_radius: float = 25333, marker_points: list[tuple[float, float]] | None = None,
+                        chill_radius: float = 20000, marker_points: list[tuple[float, float]] | None = None,
                         score_limit: int = 50000, ground_y: float = 5, air_y: float = 600, heli_y: float = 200,
-                        battle_size: float = 90000, wings_per_type: int = 16) -> list[str]:
+                        wings_per_type: int = 16) -> list[str]:
     """Create the mission at `path`. `text` is the server tag shown as objectives/briefing (e.g. 'discord.gg/xyz').
     Coordinates are guesses (tools cannot read terrain): ground_y/positions should be verified in the editor. Returns a log."""
     from . import server as S
@@ -58,7 +58,6 @@ def build_custom_battle(path: str, name: str, level: str, text: str, pvp_center:
     for nm, x, z in helis:
         ok(S.wt_add_area(path, nm, "Sphere", x, heli_y, z, radius=50))
     ok(S.wt_add_area(path, "chill_zone", "Sphere", cx, ground_y, cz, radius=chill_radius))
-    ok(S.wt_add_area(path, "battle_area", "Box", 0, 500, 0, length=battle_size, height=15000, width=battle_size))
     for nm, mem, x, y, z in (("pvp_A_tank_grp", a, px - pvp_spread, ground_y, pz), ("pvp_B_tank_grp", b, px + pvp_spread, ground_y, pz),
                              ("pvp_A_air_grp", ["pvp_A_air"], px - pvp_spread - 200, air_y, pz),
                              ("pvp_B_air_grp", ["pvp_B_air"], px + pvp_spread + 200, air_y, pz),
@@ -86,9 +85,8 @@ def build_custom_battle(path: str, name: str, level: str, text: str, pvp_center:
     air = {k: True for k in ("type_fighter", "type_assault", "type_bomber", "type_interceptor", "type_aa_fighter")}
     # Heli tags as in ExploreCargoPort; helis take the plane wing slots, so no extra player wings are needed.
     heli = {k: True for k in ("helicopter", "type_attack_helicopter", "type_utility_helicopter")}
+    # No missionBattleArea: the tested free-roam setup (and ExploreCargoPort) declare none.
     ok(S.wt_add_trigger(path, "onStartMission", events=[{"type": "initMission"}], actions=[
-        {"type": "missionBattleArea", "params": {"area": "battle_area", "air": True, "ground": True,
-                                                 "mapArea": False, "killOutOfBattleArea": False}},
         resp("PvP - Team A (tanks)", "pvp_A_tank_grp", "A", {"tank": True}),
         resp("PvP - Team B (tanks)", "pvp_B_tank_grp", "B", {"tank": True}),
         resp("PvP - Team A (air)", "pvp_A_air_grp", "A", air),
@@ -108,7 +106,9 @@ def build_custom_battle(path: str, name: str, level: str, text: str, pvp_center:
                                                       "object_type": "isAlive", "check_objects": check}}]
 
     def setshoot(flag: bool) -> dict:
-        return {"type": "unitSetProperties", "params": {"object": "PlayerSquad", "useForTriggerFiltered": True, "cannotShoot": flag}}
+        # isImmortal also stops the tank-map border from destroying tanks in the (off-map) chill zone: verified in a live battle.
+        return {"type": "unitSetProperties", "params": {"object": "PlayerSquad", "useForTriggerFiltered": True,
+                                                        "cannotShoot": flag, "isImmortal": flag}}
 
     def hint(msg: str) -> dict:
         return {"type": "playHint", "params": {"hintType": "bottom", "name": msg, "action": "show", "time": 6, "shouldFadeOut": True,

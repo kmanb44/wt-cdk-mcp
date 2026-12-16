@@ -40,10 +40,14 @@ Top-level blocks of a mission file: `mission_settings, imports, triggers, missio
 
 ## Fastest path: `wt_build_custom_battle`
 One call builds the whole proven 24/7 mission (PvP tank/air/heli spawns per team, far "chill" no-weapons spawn zone (also with tank/air/heli spawns) with enter/leave hints, infinite ammo outside it,
-16+16 player wings per team + `PlayerSquad`, 8 decorative always-visible objectives named after `text`, multiplayer settings, battle area). Parameters:
+16+16 player wings per team + `PlayerSquad`, 8 decorative always-visible objectives named after `text`, multiplayer settings, no battle area). Parameters:
 `text` (e.g. `discord.gg/xyz`), `pvp_x/pvp_z`, `chill_x/chill_z`, `chill_radius`. Then tweak with the other tools. Source: `wt_cdk_mcp/recipes.py` (read it for the exact
 trigger layout). Known-good values on `levels/avg_container_port.bin`: port/PvP spawns around (0,0) (port is ~origin), chill spawn mirrored to the map corner
-(-15000, 15000) or (15000, -15000), `chill_radius` 25333 (edge ~ 2/3 of the way to the port; the user tuned it on the in-game map), battle area box 90000.
+(-15000, 15000) or (15000, -15000), `chill_radius` default 20000 (a matter of taste; 25333 reached ~2/3 of the way to the port, the user later shrank it to 21533).
+**Free roam on tank maps** (verified live): `avg_*` tank maps have a tank border built into the level that destroys tanks outside it, and no mission
+setting removes it (`killOutOfBattleArea=false` and removing `missionBattleArea` did not help). What works: `unitSetProperties isImmortal=true` on the
+vehicle - the recipe sets it with `cannotShoot` in the chill zone (and clears both on leaving), so tanks survive anywhere inside the chill zone.
+Air maps (`air_*`) have no tank border at all. The recipe declares no `missionBattleArea` (the tested setup).
 Each team needs its OWN chill spawn zones/squad (sharing one squad left team A without a spawn). Infinite ammo = `unitRestore ammoRestore=true` on
 `PlayerSquad` (filtered) every 0.5s. Hints inside a repeating trigger blink: use a one-shot chain that re-arms itself.
 Heli spawns: air Sphere (~200 m up) → squad → respawn point with tags `helicopter`, `type_attack_helicopter`, `type_utility_helicopter` (from
@@ -58,13 +62,14 @@ Reference: `PVP_TankPolygon_v1.blk` (read it with `wt_read_block`; units can now
 3. Spawns: `wt_add_area` Spheres (tanks need open ground; keep y just above terrain) → `wt_add_squad` (area_squad) per spawn → in an `initMission` trigger one
    `missionMarkAsRespawnPoint` per spawn: `target`=squad, `team`=A/B/Both, `loc_name`=label shown on the spawn screen, `isIndividual`=true, `tags`={tank:true}
    (set only the vehicle classes that may use it; tag defaults differ: tank/ship are false by default, air is true).
-   Also add `missionBattleArea` (a Box area) in the same trigger.
+   `missionBattleArea` (a Box area) is optional; the recipe leaves it out (see "Free roam on tank maps").
    **Players**: call `wt_add_player_wings` (16 tank + 16 plane wings per team + a `PlayerSquad` of all of them) instead of one dummy unit. Real server
    missions do this; each spawned player takes a wing slot of their vehicle type.
 4. A "no weapons" (chill) zone, the way ExploreCargoPort does it (a real working server mission): a trigger with `periodicEvent` 0.3s, `enable_after_complete=true`,
    condition `unitWhenInArea` (object=`PlayerSquad`, target=zone) and action `unitSetProperties` (object=`PlayerSquad`, `useForTriggerFiltered=true`,
    `cannotShoot=true`; also `isImmortal`, `speed`, `engineFire`, `forceVisibleOnMap`, `plane:{thrust_mult}` exist). Re-enable with another trigger on an area
-   (or `math=notNear2D`) setting `cannotShoot=false`. For per-player enter/leave messages use a unit var: `unitSetVar` (object_var_name) and filter the condition
+   (or `math=notNear2D`) setting `cannotShoot=false`. Set `isImmortal` the same way (true inside, false outside) so tanks in an off-map chill zone
+   are not destroyed by the map border. For per-player enter/leave messages use a unit var: `unitSetVar` (object_var_name) and filter the condition
    with `object_var_name/object_var_comp_op/object_var_value`; show text with `playHint` (hintType `bottom`, literal text in `name`, target=`PlayerSquad`,
    `useForTriggerFiltered=true`). `playerControls` / `unitSetZeroAmmo` did NOT work for this in a live battle - do not use them.
 5. Decorative "objectives" with no goal: `wt_add_objective` with **objective_id = the exact text to show** (ExploreCargoPort does this: ids such as
